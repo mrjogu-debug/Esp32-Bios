@@ -1,0 +1,37 @@
+name: Build BIOS from ZIP
+on:
+  push:
+    paths: ['*.zip']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.3.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        shell: bash
+        run: |
+          ZIP=$(ls -t *.zip | head -n1)
+          echo "Using $ZIP"
+          rm -rf /tmp/src && mkdir -p /tmp/src
+          python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('/tmp/src')" "$ZIP"
+          PROJ=$(dirname "$(find /tmp/src -maxdepth 3 -name sdkconfig.defaults | head -n1)")
+          echo "PROJ=$PROJ" >> $GITHUB_ENV
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . $IDF_PATH/export.sh
+          cd "$PROJ"
+          idf.py set-target esp32s3
+          idf.py build
+          idf.py merge-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32os-bios-binaries
+          path: |
+            ${{ env.PROJ }}/build/merged-binary.bin
+            ${{ env.PROJ }}/build/bootloader/bootloader.bin
+            ${{ env.PROJ }}/build/partition_table/partition-table.bin
+            ${{ env.PROJ }}/build/esp32os_bios.bin
